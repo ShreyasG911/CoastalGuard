@@ -18,7 +18,7 @@ const auth = async (req, res, next) => {
 };
 
 const adminAuth = async (req, res, next) => {
-  if (req.user.role !== 'Admin') {
+  if (req.user.role.toLowerCase() !== 'admin') {
     return res.status(403).send({ error: 'Access denied. Admin only.' });
   }
   next();
