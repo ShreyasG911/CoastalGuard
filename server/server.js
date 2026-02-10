@@ -10,12 +10,21 @@ const Report = require('./models/Report');
 const { auth, adminAuth } = require('./middleware/auth');
 require('dotenv').config();
 
+const fs = require('fs');
+
 const app = express();
 const PORT = process.env.PORT || 5000;
 
 app.use(cors());
 app.use(express.json());
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
+// Ensure uploads directory exists
+const uploadsDir = path.join(__dirname, 'uploads');
+if (!fs.existsSync(uploadsDir)) {
+  fs.mkdirSync(uploadsDir, { recursive: true });
+}
+
+app.use('/uploads', express.static(uploadsDir));
 
 // DB Connection
 mongoose.connect(process.env.MONGODB_URI || 'mongodb://mongodb:27017/coastalguard')
@@ -24,7 +33,7 @@ mongoose.connect(process.env.MONGODB_URI || 'mongodb://mongodb:27017/coastalguar
 
 // Storage Config
 const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, 'server/uploads/'),
+  destination: (req, file, cb) => cb(null, uploadsDir),
   filename: (req, file, cb) => cb(null, Date.now() + '-' + file.originalname)
 });
 const upload = multer({ storage });
@@ -94,7 +103,7 @@ app.post('/api/reports', auth, upload.single('photo'), async (req, res) => {
     // Trigger Social Intelligence Service if Score > 0.7
     if (priorityScore > 0.7) {
       try {
-        const aiResponse = await axios.post('http://ai-service:5001/analyze', {
+        const aiResponse = await axios.post((process.env.AI_SERVICE_URL || 'http://localhost:5001') + '/analyze', {
           location: [parseFloat(latitude), parseFloat(longitude)],
           hazardKeyword: hazardType
         });
@@ -113,13 +122,78 @@ app.post('/api/reports', auth, upload.single('photo'), async (req, res) => {
   }
 });
 
-app.get('/api/reports', async (req, res) => {
-  try {
-    const reports = await Report.find().populate('user', 'name trustScore');
-    res.send(reports);
-  } catch (e) {
-    res.status(500).send();
-  }
-});
+    app.get('/api/reports/nearby', async (req, res) => {
+      try {
+        const { lat, lng, radius = 50000 } = req.query; // radius in meters, default 50km
+        if (!lat || !lng) {
+          return res.status(400).send({ error: 'Latitude and longitude are required' });
+        }
+        const reports = await Report.find({
+          location: {
+            $nearSphere: {
+              $geometry: {
+                type: 'Point',
+                coordinates: [parseFloat(lng), parseFloat(lat)]
+              },
+              $maxDistance: parseInt(radius)
+            }
+          }
+        }).populate('user', 'name trustScore');
+        res.send(reports);
+      } catch (e) {
+        res.status(500).send(e.message);
+      }
+    });
 
-app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+    app.get('/api/reports', async (req, res) => {
+      try {
+        const reports = await Report.find().populate('user', 'name trustScore').sort({ createdAt: -1 });
+        res.send(reports);
+      } catch (e) {
+        res.status(500).send();
+      }
+    });
+
+    app.get('/api/reports/me', auth, async (req, res) => {
+      try {
+        const reports = await Report.find({ user: req.user._id }).sort({ createdAt: -1 });
+        res.send(reports);
+      } catch (e) {
+        res.status(500).send();
+      }
+    });
+
+    app.patch('/api/reports/:id/status', auth, adminAuth, async (req, res) => {
+      try {
+        const { status } = req.body;
+        if (!['Pending', 'Verified', 'Resolved', 'Fake'].includes(status)) {
+          return res.status(400).send({ error: 'Invalid status' });
+        }
+        
+        const report = await Report.findById(req.params.id);
+        if (!report) return res.status(404).send();
+
+        const oldStatus = report.status;
+        report.status = status;
+        await report.save();
+
+        // Update User Trust Score
+        if (status !== oldStatus) {
+          const user = await User.findById(report.user);
+          if (user) {
+            if (status === 'Resolved') {
+              user.trustScore = Math.min(1, user.trustScore + 0.1);
+            } else if (status === 'Fake') {
+              user.trustScore = Math.max(0, user.trustScore - 0.2);
+            }
+            await user.save();
+          }
+        }
+
+        res.send(report);
+      } catch (e) {
+        res.status(500).send(e.message);
+      }
+    });
+
+    app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
