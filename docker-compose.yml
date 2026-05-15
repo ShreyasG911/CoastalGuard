@@ -1,0 +1,46 @@
+version: '3.8'
+
+services:
+  mongodb:
+    image: mongo:7
+    container_name: coastalguard-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: mongosh --eval "db.adminCommand('ping')"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: coastalguard-api
+    ports:
+      - "5000:5000"
+    environment:
+      - PORT=5000
+      - MONGODB_URI=mongodb://mongodb:27017/coastalguard
+      - JWT_SECRET=coastalguard_jwt_secret_key_2024
+      - AI_SERVICE_URL=http://ai-service:5001
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    volumes:
+      - ./server/uploads:/app/uploads
+
+  ai-service:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    container_name: coastalguard-ai
+    ports:
+      - "5001:5001"
+    environment:
+      - PORT=5001
+
+volumes:
+  mongo_data:

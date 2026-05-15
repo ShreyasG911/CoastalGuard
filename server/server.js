@@ -43,14 +43,16 @@ const HAZARD_SIGNS = {
   'Tsunami': ['loud roar', 'water receding', 'earthquake'],
   'Storm Surge': ['high tide', 'strong winds', 'rising water'],
   'Oil Spill': ['dark slick', 'rainbow sheen', 'smell of oil'],
-  'Cyclone': ['heavy rain', 'extreme wind', 'storm eye']
+  'Cyclone': ['heavy rain', 'extreme wind', 'storm eye'],
+  'Flooding': ['rising water', 'overflowing', 'submerged roads', 'waterlogged']
 };
 
 const calculatePriority = (severity, textMatch, userTrust) => {
   return (severity / 5) * 0.4 + (textMatch ? 0.4 : 0) + userTrust * 0.2;
 };
 
-// Routes
+// ─── Auth Routes ────────────────────────────────────────────────────────────
+
 app.post('/api/auth/register', async (req, res) => {
   try {
     const user = new User(req.body);
@@ -75,16 +77,37 @@ app.post('/api/auth/login', async (req, res) => {
   }
 });
 
+// GET current user profile
+app.get('/api/auth/me', auth, async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id).select('-password');
+    if (!user) return res.status(404).send({ error: 'User not found' });
+    const reportCount = await Report.countDocuments({ user: user._id });
+    const verifiedCount = await Report.countDocuments({ user: user._id, status: 'Verified' });
+    const resolvedCount = await Report.countDocuments({ user: user._id, status: 'Resolved' });
+    res.send({
+      ...user.toObject(),
+      reportCount,
+      verifiedCount,
+      resolvedCount
+    });
+  } catch (e) {
+    res.status(500).send();
+  }
+});
+
+// ─── Report Routes ──────────────────────────────────────────────────────────
+
 app.post('/api/reports', auth, upload.single('photo'), async (req, res) => {
   try {
     const { hazardType, severity, description, latitude, longitude } = req.body;
-    
+
     // Validate Hazard Signs
     const signs = HAZARD_SIGNS[hazardType] || [];
     const textMatch = signs.some(sign => description.toLowerCase().includes(sign));
-    
+
     const priorityScore = calculatePriority(parseInt(severity), textMatch, req.user.trustScore);
-    
+
     const report = new Report({
       user: req.user._id,
       hazardType,
@@ -107,7 +130,7 @@ app.post('/api/reports', auth, upload.single('photo'), async (req, res) => {
           location: [parseFloat(latitude), parseFloat(longitude)],
           hazardKeyword: hazardType
         });
-        
+
         report.isSocialVerified = aiResponse.data.corroborated;
         report.socialSentiment = aiResponse.data.sentiment_score;
         await report.save();
@@ -122,78 +145,131 @@ app.post('/api/reports', auth, upload.single('photo'), async (req, res) => {
   }
 });
 
-    app.get('/api/reports/nearby', async (req, res) => {
-      try {
-        const { lat, lng, radius = 50000 } = req.query; // radius in meters, default 50km
-        if (!lat || !lng) {
-          return res.status(400).send({ error: 'Latitude and longitude are required' });
+// GET aggregated stats for admin dashboard
+app.get('/api/reports/stats', async (req, res) => {
+  try {
+    const total = await Report.countDocuments();
+    const byStatus = await Report.aggregate([
+      { $group: { _id: '$status', count: { $sum: 1 } } }
+    ]);
+    const byType = await Report.aggregate([
+      { $group: { _id: '$hazardType', count: { $sum: 1 } } }
+    ]);
+    const recentTrend = await Report.aggregate([
+      {
+        $group: {
+          _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
+          count: { $sum: 1 }
         }
-        const reports = await Report.find({
-          location: {
-            $nearSphere: {
-              $geometry: {
-                type: 'Point',
-                coordinates: [parseFloat(lng), parseFloat(lat)]
-              },
-              $maxDistance: parseInt(radius)
-            }
-          }
-        }).populate('user', 'name trustScore');
-        res.send(reports);
-      } catch (e) {
-        res.status(500).send(e.message);
-      }
-    });
+      },
+      { $sort: { _id: 1 } },
+      { $limit: 30 }
+    ]);
+    const avgPriority = await Report.aggregate([
+      { $group: { _id: null, avg: { $avg: '$priorityScore' } } }
+    ]);
+    const socialVerifiedCount = await Report.countDocuments({ isSocialVerified: true });
 
-    app.get('/api/reports', async (req, res) => {
-      try {
-        const reports = await Report.find().populate('user', 'name trustScore').sort({ createdAt: -1 });
-        res.send(reports);
-      } catch (e) {
-        res.status(500).send();
-      }
+    res.send({
+      total,
+      byStatus: byStatus.reduce((acc, s) => ({ ...acc, [s._id]: s.count }), {}),
+      byType: byType.reduce((acc, t) => ({ ...acc, [t._id]: t.count }), {}),
+      recentTrend: recentTrend.map(r => ({ date: r._id, count: r.count })),
+      avgPriority: avgPriority[0]?.avg || 0,
+      socialVerifiedCount
     });
+  } catch (e) {
+    res.status(500).send(e.message);
+  }
+});
 
-    app.get('/api/reports/me', auth, async (req, res) => {
-      try {
-        const reports = await Report.find({ user: req.user._id }).sort({ createdAt: -1 });
-        res.send(reports);
-      } catch (e) {
-        res.status(500).send();
-      }
-    });
-
-    app.patch('/api/reports/:id/status', auth, adminAuth, async (req, res) => {
-      try {
-        const { status } = req.body;
-        if (!['Pending', 'Verified', 'Resolved', 'Fake'].includes(status)) {
-          return res.status(400).send({ error: 'Invalid status' });
+// GET nearby reports (geospatial)
+app.get('/api/reports/nearby', async (req, res) => {
+  try {
+    const { lat, lng, radius = 50000 } = req.query; // radius in meters, default 50km
+    if (!lat || !lng) {
+      return res.status(400).send({ error: 'Latitude and longitude are required' });
+    }
+    const reports = await Report.find({
+      location: {
+        $nearSphere: {
+          $geometry: {
+            type: 'Point',
+            coordinates: [parseFloat(lng), parseFloat(lat)]
+          },
+          $maxDistance: parseInt(radius)
         }
-        
-        const report = await Report.findById(req.params.id);
-        if (!report) return res.status(404).send();
-
-        const oldStatus = report.status;
-        report.status = status;
-        await report.save();
-
-        // Update User Trust Score
-        if (status !== oldStatus) {
-          const user = await User.findById(report.user);
-          if (user) {
-            if (status === 'Resolved') {
-              user.trustScore = Math.min(1, user.trustScore + 0.1);
-            } else if (status === 'Fake') {
-              user.trustScore = Math.max(0, user.trustScore - 0.2);
-            }
-            await user.save();
-          }
-        }
-
-        res.send(report);
-      } catch (e) {
-        res.status(500).send(e.message);
       }
-    });
+    }).populate('user', 'name trustScore');
+    res.send(reports);
+  } catch (e) {
+    res.status(500).send(e.message);
+  }
+});
 
-    app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+// GET all reports
+app.get('/api/reports', async (req, res) => {
+  try {
+    const reports = await Report.find().populate('user', 'name trustScore').sort({ createdAt: -1 });
+    res.send(reports);
+  } catch (e) {
+    res.status(500).send();
+  }
+});
+
+// GET my reports
+app.get('/api/reports/me', auth, async (req, res) => {
+  try {
+    const reports = await Report.find({ user: req.user._id }).sort({ createdAt: -1 });
+    res.send(reports);
+  } catch (e) {
+    res.status(500).send();
+  }
+});
+
+// GET single report by ID
+app.get('/api/reports/:id', async (req, res) => {
+  try {
+    const report = await Report.findById(req.params.id).populate('user', 'name trustScore');
+    if (!report) return res.status(404).send({ error: 'Report not found' });
+    res.send(report);
+  } catch (e) {
+    res.status(500).send(e.message);
+  }
+});
+
+// PATCH report status (admin only)
+app.patch('/api/reports/:id/status', auth, adminAuth, async (req, res) => {
+  try {
+    const { status } = req.body;
+    if (!['Pending', 'Verified', 'Resolved', 'Fake'].includes(status)) {
+      return res.status(400).send({ error: 'Invalid status' });
+    }
+
+    const report = await Report.findById(req.params.id);
+    if (!report) return res.status(404).send();
+
+    const oldStatus = report.status;
+    report.status = status;
+    await report.save();
+
+    // Update User Trust Score
+    if (status !== oldStatus) {
+      const user = await User.findById(report.user);
+      if (user) {
+        if (status === 'Resolved') {
+          user.trustScore = Math.min(1, user.trustScore + 0.1);
+        } else if (status === 'Fake') {
+          user.trustScore = Math.max(0, user.trustScore - 0.2);
+        }
+        await user.save();
+      }
+    }
+
+    res.send(report);
+  } catch (e) {
+    res.status(500).send(e.message);
+  }
+});
+
+app.listen(PORT, () => console.log(`Server running on port ${PORT}`));

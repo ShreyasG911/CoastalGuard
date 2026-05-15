@@ -39,3 +39,7 @@ next-env.d.ts
 
 # tasks
 task.md
+
+# server data
+server/data/
+server/uploads/

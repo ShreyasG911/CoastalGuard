@@ -1,0 +1,16 @@
+{
+  "name": "CoastalGuard",
+  "short_name": "CoastalGuard",
+  "description": "Coastal Hazard Citizen Reporting Platform",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "any",
+      "type": "image/x-icon"
+    }
+  ]
+}
