@@ -9,9 +9,16 @@ import { ThemeProvider } from "@/components/ThemeProvider";
 import { Toaster } from "sonner";
 
 export const metadata: Metadata = {
-  title: "CoastalGuard",
-  description: "Coastal Hazard Citizen Reporting Platform",
+  title: "CoastalGuard | Coastal Hazard Reporting & Ocean Intelligence",
+  description: "Real-time coastal hazard reporting, AI-corroborated social intelligence, and INCOIS oceanographic research portal.",
   manifest: "/manifest.json",
+  icons: {
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico", sizes: "any" }
+    ],
+    apple: "/icon-192.png"
+  }
 };
 
 export default function RootLayout({
@@ -22,8 +29,11 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+        <link rel="alternate icon" href="/favicon.ico" />
+        <link rel="apple-touch-icon" href="/icon-192.png" />
         <link rel="manifest" href="/manifest.json" />
-        <meta name="theme-color" content="#2563eb" />
+        <meta name="theme-color" content="#0284c7" />
       </head>
       <body className="antialiased">
         <Script

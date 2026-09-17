@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <!-- Background Shield Gradient -->
+    <linearGradient id="shieldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0284c7" />
+      <stop offset="50%" stop-color="#2563eb" />
+      <stop offset="100%" stop-color="#1e3a8a" />
+    </linearGradient>
+    <!-- Wave Gradient -->
+    <linearGradient id="waveGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#06b6d4" />
+      <stop offset="50%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#7dd3fc" />
+    </linearGradient>
+    <!-- Beacon Warning Gradient -->
+    <linearGradient id="beaconGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f59e0b" />
+      <stop offset="100%" stop-color="#fbbf24" />
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.3" />
+    </filter>
+  </defs>
+
+  <!-- Outer Rounded Shield -->
+  <path d="M32 4 C45 4, 56 8.5, 56 19 C56 36, 46 51, 32 60 C18 51, 8 36, 8 19 C8 8.5, 19 4, 32 4 Z"
+        fill="url(#shieldGrad)"
+        filter="url(#shadow)"
+        stroke="#38bdf8"
+        stroke-width="1.5" />
+
+  <!-- Shield Inner Border Highlight -->
+  <path d="M32 7 C43 7, 53 11, 53 20 C53 34.5, 44 48, 32 56.5 C20 48, 11 34.5, 11 20 C11 11, 21 7, 32 7 Z"
+        fill="none"
+        stroke="#ffffff"
+        stroke-opacity="0.25"
+        stroke-width="1" />
+
+  <!-- Background Deep Water Crest -->
+  <path d="M12 36 C16 32, 22 31, 28 34 C34 37, 40 37, 46 32 C50 28.5, 52.5 30.5, 53 32 C51.5 42, 43 51, 32 57 C21 51, 13.5 42, 12 36 Z"
+        fill="#0369a1"
+        opacity="0.75" />
+
+  <!-- Foreground Dynamic Ocean Wave -->
+  <path d="M11 41 C15 37, 21 36, 27 39 C33 42, 39 41, 45 36 C49.5 32.5, 52 34, 53 36 C51 44, 43 52, 32 57.5 C21 52, 13 44, 11 41 Z"
+        fill="url(#waveGrad)" />
+
+  <!-- Wave Foam Line (White) -->
+  <path d="M13 41.5 C17 38, 21.5 37, 26.5 40 C32 43, 38 42, 44 37 C48 34, 51 35.5, 52.5 37"
+        fill="none"
+        stroke="#ffffff"
+        stroke-width="2"
+        stroke-linecap="round" />
+
+  <!-- Secondary Lower Ripple -->
+  <path d="M16 46.5 C20 44, 25 44, 30 46.5 C35 49, 41 48, 46 44"
+        fill="none"
+        stroke="#ffffff"
+        stroke-opacity="0.8"
+        stroke-width="1.5"
+        stroke-linecap="round" />
+
+  <!-- Early Warning Hazard Beacon at Top -->
+  <circle cx="32" cy="18" r="4.5" fill="url(#beaconGrad)" />
+  <circle cx="32" cy="18" r="7.5" fill="none" stroke="#fbbf24" stroke-width="1.2" stroke-dasharray="2.5 2" opacity="0.85" />
+  <circle cx="32" cy="18" r="1.5" fill="#ffffff" />
+</svg>
