@@ -24,4 +24,12 @@ const adminAuth = async (req, res, next) => {
   next();
 };
 
-module.exports = { auth, adminAuth };
+const analystAuth = async (req, res, next) => {
+  const role = req.user.role ? req.user.role.toLowerCase() : '';
+  if (role !== 'analyst' && role !== 'admin') {
+    return res.status(403).send({ error: 'Access denied. Analyst or Admin privileges required.' });
+  }
+  next();
+};
+
+module.exports = { auth, adminAuth, analystAuth };

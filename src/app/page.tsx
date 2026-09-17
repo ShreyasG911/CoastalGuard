@@ -86,10 +86,16 @@ export default function Home() {
           >
             {user ? (
               <Link
-                href={user.role.toLowerCase() === 'admin' ? '/admin' : '/report'}
+                href={
+                  user.role.toLowerCase() === 'admin'
+                    ? '/admin'
+                    : user.role.toLowerCase() === 'analyst'
+                    ? '/analyst'
+                    : '/report'
+                }
                 className="group flex items-center gap-2 rounded-full bg-blue-600 px-8 py-4 text-lg font-semibold text-white shadow-xl hover:bg-blue-500 transition-all hover:scale-105"
               >
-                Go to Dashboard
+                {user.role.toLowerCase() === 'analyst' ? 'INCOIS Analytics' : 'Go to Dashboard'}
                 <ArrowRight className="h-5 w-5 group-hover:translate-x-1 transition-transform" />
               </Link>
             ) : (

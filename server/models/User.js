@@ -5,7 +5,7 @@ const userSchema = new mongoose.Schema({
   name: { type: String, required: true },
   email: { type: String, required: true, unique: true },
   password: { type: String, required: true },
-  role: { type: String, enum: ['Citizen', 'Admin'], default: 'Citizen' },
+  role: { type: String, enum: ['Citizen', 'Admin', 'Analyst'], default: 'Citizen' },
   trustScore: { type: Number, default: 0.5 }
 }, { timestamps: true });
 

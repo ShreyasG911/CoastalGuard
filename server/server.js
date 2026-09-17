@@ -7,7 +7,7 @@ const jwt = require('jsonwebtoken');
 const axios = require('axios');
 const User = require('./models/User');
 const Report = require('./models/Report');
-const { auth, adminAuth } = require('./middleware/auth');
+const { auth, adminAuth, analystAuth } = require('./middleware/auth');
 require('dotenv').config();
 
 const fs = require('fs');
@@ -180,6 +180,148 @@ app.get('/api/reports/stats', async (req, res) => {
     });
   } catch (e) {
     res.status(500).send(e.message);
+  }
+});
+
+// ─── INCOIS Scientist / Oceanographic Analytics Routes ────────────────────────
+
+app.get('/api/analytics/incois', async (req, res) => {
+  try {
+    const total = await Report.countDocuments();
+    const highRisk = await Report.countDocuments({ priorityScore: { $gte: 0.7 } });
+    const socialVerifiedCount = await Report.countDocuments({ isSocialVerified: true });
+
+    const byType = await Report.aggregate([
+      { $group: { _id: '$hazardType', count: { $sum: 1 }, avgSeverity: { $avg: '$severity' }, avgPriority: { $avg: '$priorityScore' } } },
+      { $sort: { count: -1 } }
+    ]);
+
+    const byStatus = await Report.aggregate([
+      { $group: { _id: '$status', count: { $sum: 1 } } }
+    ]);
+
+    const severityDist = await Report.aggregate([
+      { $group: { _id: '$severity', count: { $sum: 1 } } },
+      { $sort: { _id: 1 } }
+    ]);
+
+    const avgScores = await Report.aggregate([
+      {
+        $group: {
+          _id: null,
+          avgPriority: { $avg: '$priorityScore' },
+          avgSentiment: { $avg: '$socialSentiment' }
+        }
+      }
+    ]);
+
+    const reports = await Report.find().populate('user', 'name trustScore').sort({ createdAt: -1 });
+
+    // Basin classification for Indian coastlines:
+    // Longitude < 77.5 is Arabian Sea (West Coast), >= 77.5 is Bay of Bengal (East Coast)
+    let arabianSeaCount = 0;
+    let bayOfBengalCount = 0;
+    reports.forEach(r => {
+      const lng = r.location?.coordinates?.[0];
+      if (lng) {
+        if (lng < 77.5) arabianSeaCount++;
+        else bayOfBengalCount++;
+      }
+    });
+
+    const recentTrend = await Report.aggregate([
+      {
+        $group: {
+          _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
+          count: { $sum: 1 },
+          avgPriority: { $avg: '$priorityScore' }
+        }
+      },
+      { $sort: { _id: 1 } },
+      { $limit: 30 }
+    ]);
+
+    const correlationData = reports.map(r => ({
+      id: r._id,
+      hazardType: r.hazardType,
+      severity: r.severity,
+      priorityScore: parseFloat((r.priorityScore || 0).toFixed(2)),
+      sentiment: r.socialSentiment !== undefined && r.socialSentiment !== null ? parseFloat(r.socialSentiment.toFixed(2)) : null,
+      isSocialVerified: r.isSocialVerified,
+      status: r.status,
+      lat: r.location?.coordinates?.[1],
+      lng: r.location?.coordinates?.[0],
+      createdAt: r.createdAt
+    }));
+
+    res.send({
+      summary: {
+        total,
+        highRisk,
+        socialVerifiedCount,
+        corroborationRate: total > 0 ? parseFloat(((socialVerifiedCount / total) * 100).toFixed(1)) : 0,
+        avgPriority: avgScores[0]?.avgPriority ? parseFloat(avgScores[0].avgPriority.toFixed(2)) : 0,
+        avgSentiment: avgScores[0]?.avgSentiment ? parseFloat(avgScores[0].avgSentiment.toFixed(2)) : 0,
+        arabianSeaCount,
+        bayOfBengalCount
+      },
+      byType: byType.map(t => ({ hazardType: t._id, count: t.count, avgSeverity: parseFloat(t.avgSeverity.toFixed(1)), avgPriority: parseFloat(t.avgPriority.toFixed(2)) })),
+      byStatus: byStatus.reduce((acc, s) => ({ ...acc, [s._id]: s.count }), {}),
+      severityDist: [1, 2, 3, 4, 5].map(lvl => {
+        const found = severityDist.find(s => s._id === lvl);
+        return { severity: `Level ${lvl}`, count: found ? found.count : 0 };
+      }),
+      recentTrend: recentTrend.map(r => ({ date: r._id, count: r.count, avgPriority: parseFloat(r.avgPriority.toFixed(2)) })),
+      correlationData,
+      recentObservations: reports.slice(0, 15)
+    });
+  } catch (e) {
+    res.status(500).send({ error: e.message });
+  }
+});
+
+// GET export research data (CSV or JSON)
+app.get('/api/analytics/export', async (req, res) => {
+  try {
+    const { format = 'csv', hazardType, minSeverity } = req.query;
+    const query = {};
+    if (hazardType && hazardType !== 'All') query.hazardType = hazardType;
+    if (minSeverity) query.severity = { $gte: parseInt(minSeverity) };
+
+    const reports = await Report.find(query).populate('user', 'name trustScore').sort({ createdAt: -1 });
+
+    if (format === 'json') {
+      res.setHeader('Content-Disposition', 'attachment; filename="incois_coastal_research_data.json"');
+      res.setHeader('Content-Type', 'application/json');
+      return res.send(JSON.stringify(reports, null, 2));
+    }
+
+    const csvHeaders = ['Observation_ID', 'Hazard_Type', 'Severity', 'Status', 'Priority_Score', 'AI_Social_Verified', 'Sentiment_Score', 'Longitude', 'Latitude', 'Observer_Trust', 'Timestamp', 'Description'];
+    const csvRows = [csvHeaders.join(',')];
+
+    reports.forEach(r => {
+      const row = [
+        `"${r._id}"`,
+        `"${r.hazardType || ''}"`,
+        r.severity || 1,
+        `"${r.status || ''}"`,
+        (r.priorityScore || 0).toFixed(2),
+        r.isSocialVerified ? 'TRUE' : 'FALSE',
+        r.socialSentiment !== undefined && r.socialSentiment !== null ? r.socialSentiment.toFixed(3) : 'N/A',
+        r.location?.coordinates?.[0] || '',
+        r.location?.coordinates?.[1] || '',
+        r.user?.trustScore !== undefined ? r.user.trustScore.toFixed(2) : '0.50',
+        `"${new Date(r.createdAt).toISOString()}"`,
+        `"${(r.description || '').replace(/"/g, '""')}"`
+      ];
+      csvRows.push(row.join(','));
+    });
+
+    res.setHeader('Content-Disposition', 'attachment; filename="incois_coastal_research_data.csv"');
+    res.setHeader('Content-Type', 'text/csv');
+    res.send(csvRows.join('\n'));
+  } catch (e) {
+    res.status(500).send({ error: e.message });
   }
 });
 

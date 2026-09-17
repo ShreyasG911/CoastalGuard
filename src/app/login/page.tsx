@@ -21,8 +21,11 @@ export default function LoginPage() {
     setLoading(true);
     try {
       const userData = await login(email, password);
-      if (userData.role.toLowerCase() === 'admin') {
+      const role = userData.role ? userData.role.toLowerCase() : '';
+      if (role === 'admin') {
         router.push('/admin');
+      } else if (role === 'analyst') {
+        router.push('/analyst');
       } else {
         router.push('/report');
       }
@@ -44,18 +47,24 @@ export default function LoginPage() {
 
         <div className="mb-6 flex flex-col gap-2 rounded-xl bg-blue-50 p-4 dark:bg-blue-900/20">
           <p className="text-sm font-semibold text-blue-800 dark:text-blue-400">Demo Accounts</p>
-          <div className="flex gap-2">
+          <div className="grid grid-cols-3 gap-2">
             <button
               onClick={() => { setEmail('admin@coastalguard.com'); setPassword('password123'); }}
-              className="flex-1 rounded-lg bg-blue-100 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-200 dark:bg-blue-800/40 dark:text-blue-300 dark:hover:bg-blue-800/60"
+              className="rounded-lg bg-blue-100 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-200 dark:bg-blue-800/40 dark:text-blue-300 dark:hover:bg-blue-800/60"
             >
-              Fill Admin
+              Admin
             </button>
             <button
               onClick={() => { setEmail('citizen@coastalguard.com'); setPassword('password123'); }}
-              className="flex-1 rounded-lg bg-blue-100 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-200 dark:bg-blue-800/40 dark:text-blue-300 dark:hover:bg-blue-800/60"
+              className="rounded-lg bg-blue-100 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-200 dark:bg-blue-800/40 dark:text-blue-300 dark:hover:bg-blue-800/60"
             >
-              Fill Citizen
+              Citizen
+            </button>
+            <button
+              onClick={() => { setEmail('analyst@incois.gov.in'); setPassword('password123'); }}
+              className="rounded-lg bg-teal-100 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-200 dark:bg-teal-900/40 dark:text-teal-300 dark:hover:bg-teal-900/60"
+            >
+              INCOIS Scientist
             </button>
           </div>
         </div>

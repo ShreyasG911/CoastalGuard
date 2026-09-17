@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth-context';
 import { useTheme } from 'next-themes';
-import { Shield, Menu, X, LogOut, Map as MapIcon, FileText, LayoutDashboard, Sun, Moon, User as UserIcon } from 'lucide-react';
+import { Shield, Menu, X, LogOut, Map as MapIcon, FileText, LayoutDashboard, Sun, Moon, User as UserIcon, Activity } from 'lucide-react';
 import { useState, useEffect } from 'react';
 
 export function Navbar() {
@@ -39,6 +39,12 @@ export function Navbar() {
                 <Link href="/admin" className="flex items-center gap-1.5 text-sm font-medium text-zinc-600 hover:text-blue-600 transition-colors dark:text-zinc-400">
                   <LayoutDashboard className="h-4 w-4" />
                   Admin
+                </Link>
+              )}
+              {(user.role.toLowerCase() === 'analyst' || user.role.toLowerCase() === 'admin') && (
+                <Link href="/analyst" className="flex items-center gap-1.5 text-sm font-medium text-teal-600 hover:text-teal-700 transition-colors dark:text-teal-400">
+                  <Activity className="h-4 w-4" />
+                  INCOIS Research
                 </Link>
               )}
             </>
@@ -119,6 +125,11 @@ export function Navbar() {
                 {user.role.toLowerCase() === 'admin' && (
                   <Link href="/admin" onClick={() => setMenuOpen(false)} className="text-sm font-medium text-zinc-600 dark:text-zinc-400">
                     Admin Panel
+                  </Link>
+                )}
+                {(user.role.toLowerCase() === 'analyst' || user.role.toLowerCase() === 'admin') && (
+                  <Link href="/analyst" onClick={() => setMenuOpen(false)} className="text-sm font-medium text-teal-600 dark:text-teal-400">
+                    INCOIS Research
                   </Link>
                 )}
               </>
