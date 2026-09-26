@@ -16,6 +16,7 @@ interface Report {
   };
   priorityScore: number;
   isSocialVerified: boolean;
+  voteCount?: number;
   user?: { name: string };
 }
 
@@ -94,6 +95,7 @@ export default function Map({ reports }: { reports: Report[] }) {
                 <div className="flex flex-wrap gap-2 text-xs text-zinc-500">
                   <span>Severity: {report.severity}/5</span>
                   <span>Priority: {(report.priorityScore * 100).toFixed(0)}%</span>
+                  <span>Citizen votes: {report.voteCount || 0}</span>
                 </div>
                 {report.isSocialVerified && (
                   <p className="text-xs text-blue-600 font-bold mt-1">✓ AI Verified</p>
