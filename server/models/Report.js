@@ -13,6 +13,7 @@ const reportSchema = new mongoose.Schema({
   priorityScore: { type: Number, default: 0 },
   isSocialVerified: { type: Boolean, default: false },
   socialSentiment: { type: Number },
+  citizenVotes: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
   status: { type: String, enum: ['Pending', 'Verified', 'Resolved', 'Fake'], default: 'Pending' }
 }, { timestamps: true });
 

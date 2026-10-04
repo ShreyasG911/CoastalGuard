@@ -51,6 +51,15 @@ const calculatePriority = (severity, textMatch, userTrust) => {
   return (severity / 5) * 0.4 + (textMatch ? 0.4 : 0) + userTrust * 0.2;
 };
 
+const serializeReport = (report) => {
+  const data = report.toObject ? report.toObject() : report;
+  return {
+    ...data,
+    voteCount: data.citizenVotes?.length || 0,
+    citizenVotes: undefined
+  };
+};
+
 // ─── Auth Routes ────────────────────────────────────────────────────────────
 
 app.post('/api/auth/register', async (req, res) => {
@@ -343,7 +352,7 @@ app.get('/api/reports/nearby', async (req, res) => {
         }
       }
     }).populate('user', 'name trustScore');
-    res.send(reports);
+    res.send(reports.map(serializeReport));
   } catch (e) {
     res.status(500).send(e.message);
   }
@@ -353,9 +362,34 @@ app.get('/api/reports/nearby', async (req, res) => {
 app.get('/api/reports', async (req, res) => {
   try {
     const reports = await Report.find().populate('user', 'name trustScore').sort({ createdAt: -1 });
-    res.send(reports);
+    res.send(reports.map(serializeReport));
   } catch (e) {
     res.status(500).send();
+  }
+});
+
+// Toggle a citizen's vote on a report.
+app.post('/api/reports/:id/vote', auth, async (req, res) => {
+  try {
+    if (req.user.role !== 'Citizen') {
+      return res.status(403).send({ error: 'Only citizens can vote on reports.' });
+    }
+
+    const report = await Report.findById(req.params.id);
+    if (!report) return res.status(404).send({ error: 'Report not found' });
+
+    const voterId = req.user._id.toString();
+    const hasVoted = report.citizenVotes.some((id) => id.toString() === voterId);
+    if (hasVoted) {
+      report.citizenVotes.pull(req.user._id);
+    } else {
+      report.citizenVotes.addToSet(req.user._id);
+    }
+    await report.save();
+
+    res.send({ voteCount: report.citizenVotes.length, userVoted: !hasVoted });
+  } catch (e) {
+    res.status(500).send({ error: e.message });
   }
 });
 
