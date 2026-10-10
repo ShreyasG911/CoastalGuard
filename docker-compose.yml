@@ -41,6 +41,7 @@ services:
       - "5001:5001"
     environment:
       - PORT=5001
+      - X_BEARER_TOKEN=${X_BEARER_TOKEN:-}
 
 volumes:
   mongo_data:
