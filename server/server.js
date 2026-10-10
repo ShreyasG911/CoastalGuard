@@ -11,7 +11,33 @@ const { auth, adminAuth, analystAuth } = require('./middleware/auth');
 require('dotenv').config();
 
 const fs = require('fs');
+const amqp = require('amqplib');
+const exifr = require('exifr');
 
+let amqpChannel = null;
+async function initRabbitMQ() {
+  try {
+    const conn = await amqp.connect(process.env.AMQP_URL || 'amqp://localhost:5672');
+    amqpChannel = await conn.createChannel();
+    await amqpChannel.assertQueue('social_intelligence_tasks', { durable: true });
+    console.log('Connected to RabbitMQ');
+  } catch (err) {
+    console.error('RabbitMQ connection failed:', err.message);
+  }
+}
+initRabbitMQ();
+
+const triggerSocialIntelligenceAsync = (report) => {
+  if (amqpChannel) {
+    amqpChannel.sendToQueue('social_intelligence_tasks', Buffer.from(JSON.stringify({
+      reportId: report._id.toString(),
+      location: [parseFloat(report.location.coordinates[1]), parseFloat(report.location.coordinates[0])],
+      hazardKeyword: report.hazardType
+    })));
+  } else {
+    console.error('AMQP Channel not ready');
+  }
+};
 const app = express();
 const PORT = process.env.PORT || 5000;
 
@@ -49,8 +75,18 @@ const calculatePriority = (severity, textScore, userTrust) => {
   return (safeSeverity / 5) * 0.4 + safeTextScore * 0.4 + safeUserTrust * 0.2;
 };
 
-const serializeReport = (report) => {
-  const data = report.toObject ? report.toObject() : report;
+const serializeReport = (report, req) => {
+  let data = report.toObject ? report.toObject() : report;
+  
+  if (!req || !req.user || (req.user.role !== 'Admin' && req.user.role !== 'Official')) {
+    if (data.location && data.location.coordinates) {
+      data.location.coordinates = [
+        parseFloat(data.location.coordinates[0].toFixed(3)),
+        parseFloat(data.location.coordinates[1].toFixed(3))
+      ];
+    }
+  }
+
   return {
     ...data,
     voteCount: data.citizenVotes?.length || 0,
@@ -114,10 +150,27 @@ app.post('/api/reports', auth, upload.single('photo'), async (req, res) => {
     const signs = HAZARD_SIGNS[hazardType];
     const textEvidence = scoreHazardText(description, signs);
 
+    let effectiveTrustScore = req.user.trustScore;
+
+    if (req.file) {
+      try {
+        const exifData = await exifr.parse(req.file.path, ['DateTimeOriginal']);
+        if (exifData && exifData.DateTimeOriginal) {
+          const photoDate = new Date(exifData.DateTimeOriginal);
+          const hoursOld = (Date.now() - photoDate.getTime()) / (1000 * 60 * 60);
+          if (hoursOld > 24) {
+            effectiveTrustScore = 0; // Penalty for old photo
+          }
+        }
+      } catch (err) {
+        console.error('EXIF parsing failed:', err.message);
+      }
+    }
+
     const priorityScore = calculatePriority(
       parseInt(severity, 10),
       textEvidence.textScore,
-      req.user.trustScore
+      effectiveTrustScore
     );
 
     const report = new Report({
@@ -135,20 +188,9 @@ app.post('/api/reports', auth, upload.single('photo'), async (req, res) => {
 
     await report.save();
 
-    // Trigger Social Intelligence Service if Score > 0.7
-    if (priorityScore > 0.7) {
-      try {
-        const aiResponse = await axios.post((process.env.AI_SERVICE_URL || 'http://localhost:5001') + '/analyze', {
-          location: [parseFloat(latitude), parseFloat(longitude)],
-          hazardKeyword: hazardType
-        });
-
-        report.isSocialVerified = aiResponse.data.corroborated;
-        report.socialSentiment = aiResponse.data.sentiment_score;
-        await report.save();
-      } catch (err) {
-        console.error('AI Service Trigger Failed:', err.message);
-      }
+    // Trigger Social Intelligence Service if Score >= 0.4
+    if (priorityScore >= 0.4) {
+      triggerSocialIntelligenceAsync(report);
     }
 
     res.status(201).send(report);
@@ -355,9 +397,49 @@ app.get('/api/reports/nearby', async (req, res) => {
         }
       }
     }).populate('user', 'name trustScore');
-    res.send(reports.map(serializeReport));
+    res.send(reports.map(r => serializeReport(r, req)));
   } catch (e) {
     res.status(500).send(e.message);
+  }
+});
+
+// GET high priority alerts in CAP JSON-LD format
+app.get('/api/reports/alerts.jsonld', async (req, res) => {
+  try {
+    const reports = await Report.find({ priorityScore: { $gte: 0.4 }, isSocialVerified: true })
+      .populate('user', 'name')
+      .sort({ createdAt: -1 });
+
+    const alerts = reports.map(r => ({
+      "@context": [
+        "https://schema.org",
+        "https://purl.org/cap/1.2/json-ld"
+      ],
+      "@type": "Alert",
+      "identifier": r._id.toString(),
+      "sender": "CoastalGuard",
+      "sent": r.createdAt.toISOString(),
+      "status": "Actual",
+      "msgType": "Alert",
+      "scope": "Public",
+      "info": {
+        "category": "Env",
+        "event": r.hazardType,
+        "urgency": "Immediate",
+        "severity": r.severity >= 4 ? "Extreme" : (r.severity >= 3 ? "Severe" : "Moderate"),
+        "certainty": "Observed",
+        "headline": `Verified ${r.hazardType} Alert`,
+        "description": r.description,
+        "area": {
+          "circle": `${r.location.coordinates[1]},${r.location.coordinates[0]} 5.0`
+        }
+      }
+    }));
+
+    res.setHeader('Content-Type', 'application/ld+json');
+    res.send(JSON.stringify(alerts, null, 2));
+  } catch (e) {
+    res.status(500).send({ error: e.message });
   }
 });
 
@@ -365,7 +447,7 @@ app.get('/api/reports/nearby', async (req, res) => {
 app.get('/api/reports', async (req, res) => {
   try {
     const reports = await Report.find().populate('user', 'name trustScore').sort({ createdAt: -1 });
-    res.send(reports.map(serializeReport));
+    res.send(reports.map(r => serializeReport(r, req)));
   } catch (e) {
     res.status(500).send();
   }
@@ -390,6 +472,10 @@ app.post('/api/reports/:id/vote', auth, async (req, res) => {
     }
     await report.save();
 
+    if (report.citizenVotes.length > 10 && report.isSocialVerified === undefined) {
+      triggerSocialIntelligenceAsync(report);
+    }
+
     res.send({ voteCount: report.citizenVotes.length, userVoted: !hasVoted });
   } catch (e) {
     res.status(500).send({ error: e.message });
@@ -400,9 +486,31 @@ app.post('/api/reports/:id/vote', auth, async (req, res) => {
 app.get('/api/reports/me', auth, async (req, res) => {
   try {
     const reports = await Report.find({ user: req.user._id }).sort({ createdAt: -1 });
-    res.send(reports);
+    res.send(reports.map(r => serializeReport(r, req)));
   } catch (e) {
     res.status(500).send();
+  }
+});
+
+// Webhook for AI service to update social verification
+app.post('/api/reports/:id/social-verify', async (req, res) => {
+  try {
+    const report = await Report.findById(req.params.id);
+    if (!report) return res.status(404).send();
+
+    report.isSocialVerified = req.body.corroborated;
+    report.socialSentiment = req.body.sentiment_score;
+    
+    if (report.socialSentiment < -0.6) {
+      report.status = 'Red Alert';
+    } else if (report.socialSentiment < -0.1) {
+      report.priorityScore = Math.min(1.0, (report.priorityScore || 0) + 0.2);
+    }
+    
+    await report.save();
+    res.send({ success: true });
+  } catch (e) {
+    res.status(500).send({ error: e.message });
   }
 });
 
@@ -411,7 +519,7 @@ app.get('/api/reports/:id', async (req, res) => {
   try {
     const report = await Report.findById(req.params.id).populate('user', 'name trustScore');
     if (!report) return res.status(404).send({ error: 'Report not found' });
-    res.send(report);
+    res.send(serializeReport(report, req));
   } catch (e) {
     res.status(500).send(e.message);
   }

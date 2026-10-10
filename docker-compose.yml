@@ -26,6 +26,7 @@ services:
       - MONGODB_URI=mongodb://mongodb:27017/coastalguard
       - JWT_SECRET=coastalguard_jwt_secret_key_2024
       - AI_SERVICE_URL=http://ai-service:5001
+      - AMQP_URL=amqp://rabbitmq:5672
     depends_on:
       mongodb:
         condition: service_healthy
@@ -42,6 +43,22 @@ services:
     environment:
       - PORT=5001
       - X_BEARER_TOKEN=${X_BEARER_TOKEN:-}
+      - AMQP_URL=amqp://rabbitmq:5672
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  rabbitmq:
+    image: rabbitmq:3.12-management
+    container_name: coastalguard-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: rabbitmq-diagnostics -q ping
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
 volumes:
   mongo_data:

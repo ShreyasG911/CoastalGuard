@@ -8,6 +8,8 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 import tweepy
+import pika
+import json
 from dotenv import load_dotenv
 from flask import Flask, jsonify, request
 from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
@@ -364,6 +366,51 @@ def analyze_social_intelligence():
         ],
     })
 
+def consume_rabbitmq():
+    # Adding a short delay to wait for RabbitMQ to be fully up
+    time.sleep(5)
+    amqp_url = os.getenv("AMQP_URL", "amqp://localhost:5672")
+    try:
+        connection = pika.BlockingConnection(pika.URLParameters(amqp_url))
+        channel = connection.channel()
+        channel.queue_declare(queue='social_intelligence_tasks', durable=True)
+        
+        def callback(ch, method, properties, body):
+            try:
+                data = json.loads(body)
+                hazard_keyword = data.get('hazardKeyword')
+                location = data.get('location')
+                report_id = data.get('reportId')
+                
+                latitude, longitude = location
+                try:
+                    posts = fetch_recent_posts(hazard_keyword, [latitude, longitude])
+                except Exception as e:
+                    app.logger.warning(f"Skipping X API search (likely missing or invalid token): {e}")
+                    posts = []
+                
+                exact_posts = [p for p in posts if p["location_evidence"] == "exact_coordinates"]
+                place_posts = [p for p in posts if p["location_evidence"] == "x_place_within_radius"]
+                relevant_posts = exact_posts + place_posts
+                
+                scores = [analyzer.polarity_scores(p["text"])["compound"] for p in relevant_posts]
+                avg_sentiment = sum(scores) / len(scores) if scores else 0.0
+                corroborated = len(relevant_posts) >= 3 and avg_sentiment < -0.3
+                
+                webhook_url = os.getenv("API_URL", "http://api:5000") + f"/api/reports/{report_id}/social-verify"
+                requests.post(webhook_url, json={"corroborated": corroborated, "sentiment_score": round(avg_sentiment, 4)})
+            except Exception as e:
+                app.logger.error(f"Error processing async task: {e}")
+            finally:
+                ch.basic_ack(delivery_tag=method.delivery_tag)
+            
+        channel.basic_consume(queue='social_intelligence_tasks', on_message_callback=callback)
+        app.logger.info("Started RabbitMQ consumer thread")
+        channel.start_consuming()
+    except Exception as e:
+        app.logger.error(f"RabbitMQ Connection failed: {e}")
+
+threading.Thread(target=consume_rabbitmq, daemon=True).start()
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=int(os.getenv('PORT', '5001')))
