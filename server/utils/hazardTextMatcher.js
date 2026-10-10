@@ -28,7 +28,7 @@ const phrasePattern = (phrase) => {
 };
 
 const isNegatedAt = (text, startIndex) => {
-  const before = text.slice(Math.max(0, startIndex - 45), startIndex);
+  const before = text.slice(Math.max(0, startIndex - 60), startIndex).split('|').pop();
   const words = before.match(/[a-z0-9]+/g) || [];
   if (words.slice(-4).some((word) => NEGATION_WORDS.has(word))) return true;
   return /\b(no|not|without|absence of)\b(?:\s+\w+){0,3}\s*$/.test(before);
