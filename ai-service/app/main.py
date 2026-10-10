@@ -366,6 +366,9 @@ def analyze_social_intelligence():
         ],
     })
 
+import logging
+app.logger.setLevel(logging.INFO)
+
 def consume_rabbitmq():
     # Adding a short delay to wait for RabbitMQ to be fully up
     time.sleep(5)
@@ -382,9 +385,12 @@ def consume_rabbitmq():
                 location = data.get('location')
                 report_id = data.get('reportId')
                 
+                app.logger.info(f"Received task for report {report_id}: searching X for '{hazard_keyword}' near {location}")
+                
                 latitude, longitude = location
                 try:
                     posts = fetch_recent_posts(hazard_keyword, [latitude, longitude])
+                    app.logger.info(f"Found {len(posts)} total posts matching keyword.")
                 except Exception as e:
                     app.logger.warning(f"Skipping X API search (likely missing or invalid token): {e}")
                     posts = []
@@ -397,6 +403,8 @@ def consume_rabbitmq():
                 avg_sentiment = sum(scores) / len(scores) if scores else 0.0
                 corroborated = len(relevant_posts) >= 3 and avg_sentiment < -0.3
                 
+                app.logger.info(f"Analysis complete. Relevant local posts: {len(relevant_posts)}, Corroborated: {corroborated}")
+                
                 webhook_url = os.getenv("API_URL", "http://api:5000") + f"/api/reports/{report_id}/social-verify"
                 requests.post(webhook_url, json={"corroborated": corroborated, "sentiment_score": round(avg_sentiment, 4)})
             except Exception as e:
@@ -405,7 +413,7 @@ def consume_rabbitmq():
                 ch.basic_ack(delivery_tag=method.delivery_tag)
             
         channel.basic_consume(queue='social_intelligence_tasks', on_message_callback=callback)
-        app.logger.info("Started RabbitMQ consumer thread")
+        app.logger.info("Started RabbitMQ consumer thread successfully!")
         channel.start_consuming()
     except Exception as e:
         app.logger.error(f"RabbitMQ Connection failed: {e}")

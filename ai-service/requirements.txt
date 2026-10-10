@@ -1,5 +1,5 @@
 flask
-vader-sentiment
+vaderSentiment
 pandas
 requests
 tweepy
