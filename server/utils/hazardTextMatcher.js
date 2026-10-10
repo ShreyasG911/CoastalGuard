@@ -15,7 +15,8 @@ const NEGATION_WORDS = new Set([
 const normalize = (value = '') => String(value)
   .toLowerCase()
   .replace(/[’']/g, '')
-  .replace(/[^a-z0-9-]+/g, ' ')
+  .replace(/[.!?;\n]+/g, ' | ')
+  .replace(/[^a-z0-9| -]+/g, ' ')
   .replace(/\s+/g, ' ')
   .trim();
 
