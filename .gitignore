@@ -43,3 +43,8 @@ task.md
 # server data
 server/data/
 server/uploads/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
