@@ -3,3 +3,4 @@ vader-sentiment
 pandas
 requests
 tweepy
+python-dotenv
