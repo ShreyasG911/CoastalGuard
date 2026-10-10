@@ -42,8 +42,6 @@ services:
     environment:
       - PORT=5001
       - X_BEARER_TOKEN=${X_BEARER_TOKEN:-}
-    depends_on:
-      - api
 
 volumes:
   mongo_data:
