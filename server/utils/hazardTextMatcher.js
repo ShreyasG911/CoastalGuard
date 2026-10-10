@@ -39,11 +39,17 @@ const findPhraseMatches = (text, phrases) => {
   for (const phrase of phrases || []) {
     const normalizedPhrase = normalize(phrase);
     if (!normalizedPhrase) continue;
-    const match = phrasePattern(normalizedPhrase).exec(text);
-    if (!match) continue;
-    const start = match.index + match[1].length;
-    if (isNegatedAt(text, start)) continue;
-    matches.push({ term: phrase, start, end: start + normalizedPhrase.length });
+    const pattern = new RegExp(phrasePattern(normalizedPhrase).source, 'gi');
+    let match;
+    let accepted = null;
+    while ((match = pattern.exec(text)) !== null) {
+      const start = match.index + match[1].length;
+      if (!isNegatedAt(text, start)) {
+        accepted = { term: phrase, start, end: start + normalizedPhrase.length };
+        break;
+      }
+    }
+    if (accepted) matches.push(accepted);
   }
   return matches;
 };
@@ -57,13 +63,16 @@ const findKeywordMatches = (text, keywords, excludedRanges = []) => {
     if (!normalizedKeyword || STOP_WORDS.has(normalizedKeyword) || seen.has(normalizedKeyword)) continue;
     seen.add(normalizedKeyword);
 
-    const match = phrasePattern(normalizedKeyword).exec(text);
-    if (!match) continue;
-    const start = match.index + match[1].length;
-    const end = start + normalizedKeyword.length;
-    const overlapsPhrase = excludedRanges.some((range) => start < range.end && end > range.start);
-    if (overlapsPhrase || isNegatedAt(text, start)) continue;
-    matches.push({ term: keyword, start, end });
+    const pattern = new RegExp(phrasePattern(normalizedKeyword).source, 'gi');
+    let match;
+    while ((match = pattern.exec(text)) !== null) {
+      const start = match.index + match[1].length;
+      const end = start + normalizedKeyword.length;
+      const overlapsPhrase = excludedRanges.some((range) => start < range.end && end > range.start);
+      if (overlapsPhrase || isNegatedAt(text, start)) continue;
+      matches.push({ term: keyword, start, end });
+      break;
+    }
   }
   return matches;
 };
