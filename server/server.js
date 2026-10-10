@@ -38,14 +38,11 @@ const storage = multer.diskStorage({
 });
 const upload = multer({ storage });
 
-// Hazard Signs validation
-const HAZARD_SIGNS = {
-  'Tsunami': ['loud roar', 'water receding', 'earthquake'],
-  'Storm Surge': ['high tide', 'strong winds', 'rising water'],
-  'Oil Spill': ['dark slick', 'rainbow sheen', 'smell of oil'],
-  'Cyclone': ['heavy rain', 'extreme wind', 'storm eye'],
-  'Flooding': ['rising water', 'overflowing', 'submerged roads', 'waterlogged']
-};
+// Hazard-sign dataset is kept separate so it can be expanded without changing scoring.
+const HAZARD_SIGNS = require('./data/hazardSigns');
+
+const normalizeHazardText = (text = '') =>
+  String(text).toLowerCase().replace(/\s+/g, ' ').trim();
 
 const calculatePriority = (severity, textMatch, userTrust) => {
   return (severity / 5) * 0.4 + (textMatch ? 0.4 : 0) + userTrust * 0.2;
@@ -113,7 +110,10 @@ app.post('/api/reports', auth, upload.single('photo'), async (req, res) => {
 
     // Validate Hazard Signs
     const signs = HAZARD_SIGNS[hazardType] || [];
-    const textMatch = signs.some(sign => description.toLowerCase().includes(sign));
+    const normalizedDescription = normalizeHazardText(description);
+    const textMatch = signs.some(sign =>
+      normalizedDescription.includes(normalizeHazardText(sign))
+    );
 
     const priorityScore = calculatePriority(parseInt(severity), textMatch, req.user.trustScore);
 
