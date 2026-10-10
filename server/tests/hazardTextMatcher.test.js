@@ -23,6 +23,12 @@ test('suppresses an explicitly negated hazard phrase', () => {
   assert.equal(result.evidenceScore, 0);
 });
 
+
+test('negation in one sentence does not suppress a later independent report', () => {
+  const result = scoreHazardText('There is no flooding. Flooding is reported now.', flooding);
+  assert.equal(result.evidenceScore, 1);
+});
+
 test('repeated mentions of the same keyword do not inflate the score', () => {
   const once = scoreHazardText('Flooding reported near the coast.', flooding);
   const repeated = scoreHazardText('Flooding, flooding, flooding near the coast.', flooding);
