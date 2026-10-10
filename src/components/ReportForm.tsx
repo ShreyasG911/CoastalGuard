@@ -5,14 +5,32 @@ import api from '@/lib/api';
 import { toast } from 'sonner';
 import { Upload, MapPin, Send, Info } from 'lucide-react';
 
-const HAZARD_TYPES = ['Tsunami', 'Storm Surge', 'Oil Spill', 'Cyclone', 'Flooding'];
+const HAZARD_TYPES = [
+  'Tsunami',
+  'Storm Surge',
+  'Oil Spill',
+  'Cyclone',
+  'Flooding',
+  'Rip Currents and Dangerous Waves',
+  'Harmful Algal Bloom',
+  'Maritime Accident',
+  'Coastal Erosion',
+  'Lightning and Marine Weather',
+  'Unusual Marine Conditions',
+];
 
 const HAZARD_HINTS: Record<string, string[]> = {
-  'Tsunami': ['loud roar', 'water receding', 'earthquake'],
-  'Storm Surge': ['high tide', 'strong winds', 'rising water'],
-  'Oil Spill': ['dark slick', 'rainbow sheen', 'smell of oil'],
-  'Cyclone': ['heavy rain', 'extreme wind', 'storm eye'],
-  'Flooding': ['rising water', 'overflowing', 'submerged roads', 'waterlogged'],
+  'Tsunami': ['water rapidly receding from shore', 'loud roaring sound from the ocean', 'strong earthquake felt near the coast'],
+  'Storm Surge': ['sea level rising above the normal tide', 'waves overtopping coastal defenses', 'seawater flooding coastal roads'],
+  'Oil Spill': ['rainbow colored film on seawater', 'dark oily slick on the ocean surface', 'oil leaking from a vessel'],
+  'Cyclone': ['rapidly intensifying coastal winds', 'official cyclone warning', 'heavy rain with strong coastal winds'],
+  'Flooding': ['coastal road submerged by seawater', 'seawater entering homes near the shore', 'rapidly rising water in a coastal settlement'],
+  'Rip Currents and Dangerous Waves': ['narrow channel of water moving out to sea', 'foam moving steadily away from the shoreline', 'strong current pulling swimmers offshore'],
+  'Harmful Algal Bloom': ['red or brown discoloration of seawater', 'thick algae scum on the water surface', 'large unexplained fish deaths near shore'],
+  'Maritime Accident': ['vessel visibly sinking near the coast', 'boat capsized with people in the water', 'smoke or fire coming from a vessel'],
+  'Coastal Erosion': ['new collapse along a coastal cliff', 'large section of beach washed away', 'fresh cracks in a cliff above the sea'],
+  'Lightning and Marine Weather': ['lightning striking near the coastline', 'sudden severe squall over coastal water', 'official severe marine weather warning'],
+  'Unusual Marine Conditions': ['large numbers of dead marine animals washing ashore', 'unusual mass stranding of marine mammals', 'sudden unusual change in seawater color'],
 };
 
 const SEVERITY_LABELS = ['', 'Minor', 'Low', 'Moderate', 'High', 'Critical'];
