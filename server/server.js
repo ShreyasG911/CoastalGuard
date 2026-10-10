@@ -40,12 +40,13 @@ const upload = multer({ storage });
 
 // Hazard-sign dataset is kept separate so it can be expanded without changing scoring.
 const HAZARD_SIGNS = require('./data/hazardSigns');
+const { scoreHazardText } = require('./utils/hazardTextMatcher');
 
-const normalizeHazardText = (text = '') =>
-  String(text).toLowerCase().replace(/\s+/g, ' ').trim();
-
-const calculatePriority = (severity, textMatch, userTrust) => {
-  return (severity / 5) * 0.4 + (textMatch ? 0.4 : 0) + userTrust * 0.2;
+const calculatePriority = (severity, textScore, userTrust) => {
+  const safeSeverity = Math.max(1, Math.min(5, Number(severity) || 1));
+  const safeTextScore = Math.max(0, Math.min(1, Number(textScore) || 0));
+  const safeUserTrust = Math.max(0, Math.min(1, Number(userTrust) || 0));
+  return (safeSeverity / 5) * 0.4 + safeTextScore * 0.4 + safeUserTrust * 0.2;
 };
 
 const serializeReport = (report) => {
@@ -108,14 +109,16 @@ app.post('/api/reports', auth, upload.single('photo'), async (req, res) => {
   try {
     const { hazardType, severity, description, latitude, longitude } = req.body;
 
-    // Validate Hazard Signs
-    const signs = HAZARD_SIGNS[hazardType] || [];
-    const normalizedDescription = normalizeHazardText(description);
-    const textMatch = signs.some(sign =>
-      normalizedDescription.includes(normalizeHazardText(sign))
-    );
+    // Score hazard-specific text evidence. This remains a preliminary signal,
+    // not confirmation that the reported hazard is real.
+    const signs = HAZARD_SIGNS[hazardType];
+    const textEvidence = scoreHazardText(description, signs);
 
-    const priorityScore = calculatePriority(parseInt(severity), textMatch, req.user.trustScore);
+    const priorityScore = calculatePriority(
+      parseInt(severity, 10),
+      textEvidence.textScore,
+      req.user.trustScore
+    );
 
     const report = new Report({
       user: req.user._id,

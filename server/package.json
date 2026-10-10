@@ -16,5 +16,8 @@
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.1.5",
     "multer": "^2.0.2"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.js"
   }
 }
