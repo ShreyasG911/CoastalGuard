@@ -1,6 +1,7 @@
 flask
-vader-sentiment
+vaderSentiment
 pandas
 requests
 tweepy
 python-dotenv
+pika

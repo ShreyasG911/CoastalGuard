@@ -178,13 +178,13 @@ export default function ReportDetailPage() {
                 )}
                 <p className="text-xs text-zinc-500">Social media analysis confirmed this hazard report.</p>
               </div>
-            ) : report.priorityScore > 0.7 ? (
+            ) : (report.priorityScore >= 0.4 || (report.citizenVotes && report.citizenVotes.length > 10)) ? (
               <div className="text-sm text-zinc-500 dark:text-zinc-400">
                 Analysis ran but did not find corroborating evidence on social media.
               </div>
             ) : (
               <div className="text-sm text-zinc-500 dark:text-zinc-400">
-                Priority below threshold. AI analysis not triggered (requires &gt;70%).
+                Priority below threshold. AI analysis not triggered (requires &gt;=40% or &gt;10 votes).
               </div>
             )}
           </div>
