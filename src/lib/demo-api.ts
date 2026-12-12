@@ -66,7 +66,7 @@ export const demoApiAdapter: AxiosAdapter = async (config) => {
   else if (path === '/reports/nearby' && method === 'get') data = demoReports;
   else if (path === '/reports' && method === 'post') {
     const body = typeof config.data === 'string' ? JSON.parse(config.data) : (config.data || {});
-    const report: DemoReport = { _id: `CG-${Date.now()}`, user: demoCitizen, hazardType: body.hazardType || 'Flooding', severity: Number(body.severity || 3), description: body.description || 'Demo report submitted.', location: { type: 'Point', coordinates: [Number(body.longitude || 72.8), Number(body.latitude || 19.1)] }, priorityScore: 0.6, isSocialVerified: false, socialSentiment: 0, status: 'Pending', createdAt: new Date().toISOString(), citizenVotes: [], voteCount: 0 };
+    const report: DemoReport = { _id: `CG-${Date.now()}`, user: demoCitizen, hazardType: (body instanceof FormData ? String(body.get('hazardType') || 'Flooding') : body.hazardType) || 'Flooding', severity: Number((body instanceof FormData ? body.get('severity') : body.severity) || 3), description: String((body instanceof FormData ? body.get('description') : body.description) || 'Demo report submitted.'), location: { type: 'Point', coordinates: [Number((body instanceof FormData ? body.get('longitude') : body.longitude) || 72.8), Number((body instanceof FormData ? body.get('latitude') : body.latitude) || 19.1)] }, priorityScore: 0.6, isSocialVerified: false, socialSentiment: 0, status: 'Pending', createdAt: new Date().toISOString(), citizenVotes: [], voteCount: 0 };
     demoReports.unshift(report); data = report; status = 201;
   } else if (/^\/reports\/[^/]+\/vote$/.test(path) && method === 'post') {
     const id = path.split('/')[2]; const report = demoReports.find(r => r._id === id);
