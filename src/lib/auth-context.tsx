@@ -20,39 +20,65 @@ interface AuthContextType {
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
+const demoMode = process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
+
+function demoUser(email: string, name?: string, selectedRole?: string): User {
+  const normalized = email.toLowerCase();
+  const role = selectedRole || (normalized.includes('admin') ? 'Admin' : normalized.includes('analyst') || normalized.includes('incois') ? 'Analyst' : 'Citizen');
+  return {
+    _id: `demo-${role.toLowerCase()}`,
+    name: name || (role === 'Admin' ? 'System Admin' : role === 'Analyst' ? 'Dr. Sharma (INCOIS Scientist)' : 'Demo Citizen'),
+    email,
+    role,
+    trustScore: role === 'Citizen' ? 0.8 : 1,
+  };
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
     const savedUser = localStorage.getItem('user');
-    if (token && savedUser) {
-      try {
-        setUser(JSON.parse(savedUser));
-      } catch {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-      }
+    if (savedUser) {
+      try { setUser(JSON.parse(savedUser)); }
+      catch { localStorage.removeItem('user'); localStorage.removeItem('token'); }
     }
     setIsLoading(false);
   }, []);
 
   const login = async (email: string, password: string): Promise<User> => {
-    const res = await api.post('/auth/login', { email, password });
-    const { user: userData, token } = res.data;
-    localStorage.setItem('token', token);
-    localStorage.setItem('user', JSON.stringify(userData));
+    let userData: User;
+    if (demoMode) {
+      if (!email.trim() || !password.trim()) throw new Error('Enter an email and password');
+      userData = demoUser(email);
+      localStorage.setItem('token', 'coastalguard-demo-session');
+      localStorage.setItem('user', JSON.stringify(userData));
+    } else {
+      const res = await api.post('/auth/login', { email, password });
+      const { user: result, token } = res.data;
+      userData = result;
+      localStorage.setItem('token', token);
+      localStorage.setItem('user', JSON.stringify(userData));
+    }
     setUser(userData);
     return userData;
   };
 
   const register = async (name: string, email: string, password: string, role: string = 'Citizen'): Promise<User> => {
-    const res = await api.post('/auth/register', { name, email, password, role });
-    const { user: userData, token } = res.data;
-    localStorage.setItem('token', token);
-    localStorage.setItem('user', JSON.stringify(userData));
+    let userData: User;
+    if (demoMode) {
+      if (!name.trim() || !email.trim() || password.length < 6) throw new Error('Complete all fields');
+      userData = demoUser(email, name, role);
+      localStorage.setItem('token', 'coastalguard-demo-session');
+      localStorage.setItem('user', JSON.stringify(userData));
+    } else {
+      const res = await api.post('/auth/register', { name, email, password, role });
+      const { user: result, token } = res.data;
+      userData = result;
+      localStorage.setItem('token', token);
+      localStorage.setItem('user', JSON.stringify(userData));
+    }
     setUser(userData);
     return userData;
   };
@@ -63,11 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   };
 
-  return (
-    <AuthContext.Provider value={{ user, isLoading, login, register, logout }}>
-      {children}
-    </AuthContext.Provider>
-  );
+  return <AuthContext.Provider value={{ user, isLoading, login, register, logout }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {
